@@ -294,6 +294,13 @@ export function acpPromptReAnchorTurns(value = process.env.OMB_ACP_RE_ANCHOR_TUR
   return Number.isSafeInteger(turns) ? turns : 16;
 }
 
+export function acpSessionReplacementReason(closing: boolean, contractChanged: boolean, stderrFailed: boolean): string {
+  if (closing) return "session_closing";
+  if (contractChanged) return "contract_changed";
+  if (stderrFailed) return "stderr_failure";
+  return "session_key_changed";
+}
+
 let unkeyedToolSeq = 0;
 /** A synthetic id for a `tool_call` without `toolCallId`, paired FIFO with the first terminal update. */
 function nextUnkeyedToolId(current: AcpTurn): string {
@@ -959,7 +966,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         } else {
           if (pooled) {
             if (pooled.dead) sessions.delete(threadId);
-            else closeSession(threadId, "contract");
+            else {
+              console.warn(`[acp] live session replaced: ${acpSessionReplacementReason(Boolean(pooled.closing), pooled.contractKey !== contractKey, Boolean(stderrFailureOf(pooled.host)))}`);
+              closeSession(threadId, "contract");
+            }
           }
           const joining = sharedHost(hostKey, threadId, cwd);
           const admittingAt = Date.now();

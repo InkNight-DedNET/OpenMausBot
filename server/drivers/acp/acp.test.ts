@@ -3098,6 +3098,7 @@ describe("ACP turns (fake CLI)", () => {
     }, 30_000);
 
     it("respawns when the spawn contract changes", async () => {
+      const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
       countFile = join(scratch, "launches");
       process.env.FAKE_ACP_LAUNCH_COUNT_FILE = countFile;
       const dirA = mkdtempSync(join(scratch, "a-"));
@@ -3116,6 +3117,8 @@ describe("ACP turns (fake CLI)", () => {
       const secondDone = await recorder.until((e) => e.type === "turn.completed" && e.turnId === second.turnId);
       expect(secondDone).toMatchObject({ ok: true });
       expect(launches()).toBe(2);
+      expect(warning).toHaveBeenCalledWith("[acp] live session replaced: contract_changed");
+      warning.mockRestore();
     });
 
     it.each([

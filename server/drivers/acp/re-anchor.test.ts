@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { acpPromptReAnchorTurns } from "./core.ts";
+import { acpPromptReAnchorTurns, acpSessionReplacementReason } from "./core.ts";
 
 describe("ACP re-anchor interval", () => {
   it("accepts nonnegative integer overrides and falls back for invalid values", () => {
@@ -14,5 +14,14 @@ describe("ACP re-anchor interval", () => {
     vi.stubEnv("OMB_ACP_RE_ANCHOR_TURNS", "7");
     try { expect(acpPromptReAnchorTurns()).toBe(7); }
     finally { vi.unstubAllEnvs(); }
+  });
+});
+
+describe("ACP session replacement diagnostics", () => {
+  it("reports the reason without including session data", () => {
+    expect(acpSessionReplacementReason(false, true, false)).toBe("contract_changed");
+    expect(acpSessionReplacementReason(false, false, true)).toBe("stderr_failure");
+    expect(acpSessionReplacementReason(false, false, false)).toBe("session_key_changed");
+    expect(acpSessionReplacementReason(true, false, false)).toBe("session_closing");
   });
 });
