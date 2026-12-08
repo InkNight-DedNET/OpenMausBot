@@ -288,7 +288,11 @@ const SHARED_SESSIONS_MAX = 6, SHARED_SESSIONS_LIFETIME = 12;
 /** Closing a session for these leaves its process fit for other threads' sessions; any other reason retires it. */
 const HEALTHY_CLOSE = new Set(["idle", "reset", "contract", "stop", "stopAll", "dispose", "approval-unconfirmed"]);
 /** ACP agents may compact their history silently; re-send the full prompt after this many bare turns. */
-const ACP_PROMPT_RE_ANCHOR_TURNS = 8;
+export function acpPromptReAnchorTurns(value = process.env.OMB_ACP_RE_ANCHOR_TURNS): number {
+  if (value === undefined || !/^\d+$/.test(value)) return 16;
+  const turns = Number(value);
+  return Number.isSafeInteger(turns) ? turns : 16;
+}
 
 let unkeyedToolSeq = 0;
 /** A synthetic id for a `tool_call` without `toolCallId`, paired FIFO with the first terminal update. */
@@ -1267,7 +1271,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               throw error;
             }
             emitSessionStarted();
-            const { input: promptInput, note: contextNote, split } = turnPrompt(DRIVER_KIND, { threadId, sessionId }, turn, promptTurn, heldSystem(), ACP_PROMPT_RE_ANCHOR_TURNS);
+            const { input: promptInput, note: contextNote, split } = turnPrompt(DRIVER_KIND, { threadId, sessionId }, turn, promptTurn, heldSystem(), acpPromptReAnchorTurns());
             if (split) { state.usagePeak = split.previous?.peakUsed ?? split.previous?.lastUsed ?? null; pendingSplitReceipt = split; }
             const text = support.buildPromptText
               ? support.buildPromptText(promptInput)

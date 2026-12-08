@@ -552,7 +552,7 @@ describe("ACP turns (fake CLI)", () => {
     expect(await send("fifth", "")).toBe("fifth");
   });
 
-  it("re-anchors the full prompt after eight bare turns on one native session", async () => {
+  it("re-anchors the full prompt after sixteen bare turns on one native session", async () => {
     const dump = join(scratch, "acp-prompt-reanchor.json");
     process.env.FAKE_ACP_DUMP = dump;
     process.env.FAKE_ACP_DUMP_PROMPT = "1";
@@ -561,7 +561,7 @@ describe("ACP turns (fake CLI)", () => {
     const promptOf = () =>
       (JSON.parse(readFileSync(dump + ".prompt.json", "utf8")) as Array<{ type: string; text: string }>)[0]?.text;
     const messages: string[] = [];
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 18; i++) {
       const { turnId } = await instance.adapter.sendTurn({
         threadId,
         text: "turn " + i,
@@ -574,8 +574,8 @@ describe("ACP turns (fake CLI)", () => {
     }
     const full = "Standing rules.\n\nMemory: likes quiet hours.";
     expect(messages[0]).toBe(full + "\n\nturn 0");
-    for (let i = 1; i <= 8; i++) expect(messages[i]).toBe("turn " + i);
-    expect(messages[9]).toBe(full + "\n\nturn 9");
+    for (let i = 1; i <= 16; i++) expect(messages[i]).toBe("turn " + i);
+    expect(messages[17]).toBe(full + "\n\nturn 17");
   });
 
   // usage() sets the context sizes the fake reports next turn; send() returns the prompt the agent received.
