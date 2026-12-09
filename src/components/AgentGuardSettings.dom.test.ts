@@ -20,11 +20,29 @@ it("shows the override and saves a changed limit", async () => {
   try {
     await act(async () => root.render(createElement(AgentGuardSettings)));
     expect(host.querySelectorAll('input[type="number"]')).toHaveLength(4);
+    expect(host.querySelector('[role="switch"]')).toBeNull();
     expect(host.textContent).toContain("当前由环境变量覆盖");
     const input = host.querySelector<HTMLInputElement>('[aria-label="连续失败提醒"]')!;
     await act(async () => { const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!; setter.call(input, "4"); input.dispatchEvent(new Event("input", { bubbles: true })); });
     await act(async () => { input.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
     expect(fixture.api).toHaveBeenCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ agentGuards: { toolFailSteerLimit: 4 } }) });
+  } finally { act(() => root.unmount()); host.remove(); }
+});
+
+it("shows and saves the memory switch only when supported", async () => {
+  fixture.config = { agentGuards: { freezeSessionMemory: false, envOverrides: {} } };
+  fixture.api.mockResolvedValue({ agentGuards: { freezeSessionMemory: true, envOverrides: {} } });
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(createElement(AgentGuardSettings)));
+    const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await act(async () => toggle.click());
+    expect(fixture.api).toHaveBeenCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ agentGuards: { freezeSessionMemory: true } }) });
+    fixture.config = { agentGuards: { freezeSessionMemory: true, envOverrides: { freezeSessionMemory: true } } };
+    await act(async () => root.render(createElement(AgentGuardSettings)));
+    expect(host.querySelector<HTMLButtonElement>('[role="switch"]')?.disabled).toBe(true);
   } finally { act(() => root.unmount()); host.remove(); }
 });
 

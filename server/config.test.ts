@@ -61,6 +61,8 @@ describe("configuration boundaries", () => {
     expect(parseConfigPatch({ agentGuards: { toolFailSteerLimit: 0, toolFailStopLimit: 6, maxToolsPerTurn: 5, acpReAnchorTurns: 16 } }).agentGuards)
       .toEqual({ toolFailSteerLimit: 0, toolFailStopLimit: 6, maxToolsPerTurn: 5, acpReAnchorTurns: 16 });
     for (const value of [-1, 1.5, "2"]) expect(() => parseConfigPatch({ agentGuards: { acpReAnchorTurns: value } })).toThrow();
+    expect(parseConfigPatch({ agentGuards: { freezeSessionMemory: true } }).agentGuards).toEqual({ freezeSessionMemory: true });
+    expect(() => parseConfigPatch({ agentGuards: { freezeSessionMemory: "true" } })).toThrow();
   });
   it("keeps the optional promotions preference in stored config and patches", () => {
     expect(parseStoredConfig({ features: { promotions: false } }).features).toEqual({ promotions: false });

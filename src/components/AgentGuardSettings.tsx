@@ -32,8 +32,9 @@ export function AgentGuardSettings() {
   const dispatch = useStoreDispatch();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [freezeError, setFreezeError] = useState("");
   if (config?.agentGuards === undefined) return null;
-  const save = async (key: Field, value: number) => {
+  const save = async (key: Field | "freezeSessionMemory", value: number | boolean) => {
     const updated = await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ agentGuards: { [key]: value } }) });
     dispatch({ type: "configStatus", config: updated });
   };
@@ -45,9 +46,14 @@ export function AgentGuardSettings() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { setSaving(false); }
   };
+  const frozen = config.agentGuards.freezeSessionMemory;
+  const overridden = config.agentGuards.envOverrides?.freezeSessionMemory === true;
   return <SettingsRows>{FIELDS.map((field) => <GuardInput key={field.key} field={field} value={config?.agentGuards?.[field.key] ?? field.fallback} overridden={config?.agentGuards?.envOverrides[field.key] === true} save={save} />)}
     {config.agentGuards.mcpLazySummary !== undefined && <SettingRow title="MCP 工具按需加载" subtitle={config.agentGuards.envOverrides.mcpLazySummary ? "当前由环境变量覆盖。" : "通过搜索目录按需加载外部工具。"} message={error || undefined}>
       <Switch checked={config.agentGuards.mcpLazySummary} disabled={saving} aria-label="MCP 工具按需加载" onClick={() => void toggle()} />
+    </SettingRow>}
+    {frozen !== undefined && <SettingRow title="冻结会话记忆" subtitle={overridden ? "当前由环境变量覆盖。" : "在会话中保持用户资料和团队记忆不变。"} message={freezeError || undefined}>
+      <Switch aria-label="冻结会话记忆" checked={frozen} disabled={overridden} onClick={() => void save("freezeSessionMemory", !frozen).then(() => setFreezeError(""), (cause: unknown) => setFreezeError(cause instanceof Error ? cause.message : String(cause)))} />
     </SettingRow>}
   </SettingsRows>;
 }
