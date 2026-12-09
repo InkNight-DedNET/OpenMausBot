@@ -8,6 +8,7 @@ import { allowsTool, canUseMcpServer, parseToolScope, type ToolIdentity } from "
 import { ASK_USER_TOOL, formatQuestionAnswers, MAX_OPTIONS, MAX_QUESTIONS, parseAskQuestions } from "../../shared/ask-question.ts";
 import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, ToolDirectory, directoryCallTarget, isDirectoryTool, type DirectoryResult } from "../mcp-directory.ts";
 import { planToolMenu, type MenuOptions } from "../mcp-tool-menu.ts";
+import { readMcpServerSummary } from "../mcp-summary-cache.ts";
 import { REMOTE_MCP_STARTUP_MS } from "../mcp-http.ts";
 import { modelVisible, withUiExtension } from "../mcp-app-observer.ts";
 import { mcpContentToPiContent, type PiToolContent } from "../mcp-tool-content.ts";
@@ -32,6 +33,8 @@ const SEARCH_SERVER = "mcp";
 const PI_CORE_SERVERS: Readonly<Record<string, number>> = { agents: 0, computer: 1, browser: 2 };
 
 interface McpConfig {
+  mcpLazySummary?: boolean;
+  summaryPath?: string;
   mcpServers?: Record<string, McpServerDef>;
   toolScope?: unknown;
   scopeReadyPath?: string;
@@ -776,7 +779,7 @@ export default async function (pi: PiExtensionApi): Promise<void> {
 
   for (const [index, { mount, tools }] of offered.entries()) {
     const { serverName, def } = mount;
-    const listed = menu ? menu.listed[index]! : tools.length;
+    const listed = config.mcpLazySummary && def.scope === "custom" ? 0 : menu ? menu.listed[index]! : tools.length;
     for (const tool of tools.slice(listed)) searched.push({ mount, tool });
     if (listed < tools.length) kept.add(mount.client);
     for (const tool of tools.slice(0, listed)) {
@@ -825,7 +828,9 @@ export default async function (pi: PiExtensionApi): Promise<void> {
       if (result.isError) throw new Error(text);
       return { content: [{ type: "text" as const, text }], details: {} };
     };
-    for (const tool of directory.listed({ server: SEARCH_SERVER, servers: [...new Set(entries.map((entry) => entry.mount.serverName))] })) {
+    const servers = [...new Set(entries.map((entry) => entry.mount.serverName))];
+    const instructions = config.mcpLazySummary && config.summaryPath ? servers.map((server) => readMcpServerSummary(server, entries.filter((entry) => entry.mount.serverName === server).map((entry) => entry.tool), config.summaryPath!)).join("; ") : undefined;
+    for (const tool of directory.listed({ server: SEARCH_SERVER, servers, instructions })) {
       const listed = tool.name as string;
       const name = allocateToolName(SEARCH_SERVER, listed, used);
       pi.registerTool({

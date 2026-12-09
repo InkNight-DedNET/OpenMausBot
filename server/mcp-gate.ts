@@ -17,6 +17,7 @@ import { readStdioLines } from "./stdio-lines.ts";
 import { toolSchemaProfileFromEnv } from "./tool-schema-profile.ts";
 import { capToolListResult, toolLimitFromEnv } from "./tool-count-limit.ts";
 import { TOOL_LIST_RECORD_ENV, TOOL_LIST_SHARE_ENV, recordToolList, toolsListResultForSessionShare } from "./tool-list-share.ts";
+import { readMcpServerSummary } from "./mcp-summary-cache.ts";
 import { textOnlyToolsFromEnv, withoutResultImages } from "./mcp-text-only.ts";
 import { MCP_CLOCK_ENV, noteToolsListed } from "./mcp-start-clock.ts";
 import { LIST_CACHE_ENV, createListFront, listWaitFromEnv, secretValues } from "./mcp-list-front.ts";
@@ -41,7 +42,7 @@ function gateEnvironment(): NodeJS.ProcessEnv {
 }
 /** The gate's own settings never reach the upstream server's environment. */
 const GATE_ENV_KEYS = ["OMB_GATE_NAME", "OMB_GATE_SPILL_DIR", "OMB_GATE_BUDGET", "OMB_GATE_UPSTREAM", "OMB_GATE_SPILL_HINT", "OMB_GATE_TOOL_SCOPE", "OMB_GATE_DIRECTORY",
-  "OMB_GATE_SEARCH", "OMB_GATE_RECORD", GATE_APPS_ENV];
+  "OMB_GATE_SEARCH", "OMB_GATE_RECORD", "OMB_MCP_SUMMARY_PATH", GATE_APPS_ENV];
 const gateEnv = gateEnvironment();
 const NAME = gateEnv.OMB_GATE_NAME || "mcp";
 const SPILL_DIR = gateEnv.OMB_GATE_SPILL_DIR || "";
@@ -477,7 +478,8 @@ readStdioLines(child.stdout, (line) => {
     if (RECORD) recordToolList(RECORD, tools);
     catalog = new ToolDirectory(tools);
     searching ||= SEARCH === "always" || searchesCatalog(tools);
-    result.tools = searching ? catalog.listed({ server: NAME }) : [...catalog.tools];
+    const summaryPath = gateEnv.OMB_MCP_SUMMARY_PATH;
+    result.tools = searching ? catalog.listed({ server: NAME, ...(summaryPath ? { instructions: readMcpServerSummary(NAME, tools, summaryPath) } : {}) }) : [...catalog.tools];
   }
   if (SCHEMA_PROFILE && request?.kind === "list" && message.error === undefined && isRecord(result) && Array.isArray(result.tools)) {
     result.tools = fitToolList(result.tools, SCHEMA_PROFILE, (note) => process.stderr.write(`mcp-gate(${NAME}): ${note}\n`));

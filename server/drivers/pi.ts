@@ -8,7 +8,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { loadConfig, PROVIDER_CREDENTIAL_ENV, stripCredentialEnv, stripWorkspaceCredentialEnv } from "../config.ts";
+import { DATA_DIR, loadConfig, PROVIDER_CREDENTIAL_ENV, stripCredentialEnv, stripWorkspaceCredentialEnv } from "../config.ts";
+import { mcpLazySummaryEnabled } from "../agent-guards.ts";
 import { openStartupModelCatalog, startupRefreshNow, unconfirmedModelCatalog, writeStartupModelCache } from "../startup-model-catalog.ts";
 import { augmentedPath } from "../env-path.ts";
 import { describeSpawnFailure, execCliBoxed, killCliTree, spawnCli } from "../procs.ts";
@@ -411,7 +412,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
       const mcpTempDir = mkdtempSync(join(tmpdir(), "omb-pi-mcp-"));
       const scopeReadyPath = toolScope !== undefined ? join(mcpTempDir, "scope-ready.json") : undefined;
       try {
-        writeFileSync(join(mcpTempDir, "mcp.json"), JSON.stringify({ mcpServers: mcpServers ?? {}, toolScope, scopeReadyPath, approvalMode: turn.approvalMode, askUser, menu: piToolMenu(turn, models.options.find((option) => option.id === turn.model)?.contextWindow) }), { mode: 0o600 });
+        writeFileSync(join(mcpTempDir, "mcp.json"), JSON.stringify({ mcpServers: mcpServers ?? {}, toolScope, scopeReadyPath, approvalMode: turn.approvalMode, askUser, mcpLazySummary: mcpLazySummaryEnabled(loadConfig().agentGuards?.mcpLazySummary), summaryPath: join(DATA_DIR, "mcp-summary-cache.json"), menu: piToolMenu(turn, models.options.find((option) => option.id === turn.model)?.contextWindow) }), { mode: 0o600 });
       } catch (err) {
         // A partial file could still hold credentials.
         try {

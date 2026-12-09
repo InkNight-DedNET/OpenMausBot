@@ -12,7 +12,8 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
-import { DATA_DIR } from "../config.ts";
+import { DATA_DIR, loadConfig } from "../config.ts";
+import { mcpLazySummaryEnabled } from "../agent-guards.ts";
 import { ToolDirectory, type CatalogTool } from "../mcp-directory.ts";
 import { TOOL_KEEP_HEADROOM, toolListFloorBytes, type ListedTool } from "../tool-list-budget.ts";
 import { readRecordedToolList, TOOL_LIST_RECORD_ENV, TOOL_LIST_SHARE_ENV } from "../tool-list-share.ts";
@@ -41,6 +42,8 @@ const REMOTE_DIRECTORY_ENV = "OMB_REMOTE_MCP_DIRECTORY";
 type Env = Array<{ name: string; value: string }>;
 type Stdio = Extract<AcpMcpServer, { command: string }>;
 const valueOf = (env: Env, name: string) => env.find((entry) => entry.name === name)?.value;
+let catalogObserver: ((name: string, tools: readonly ListedTool[]) => void) | undefined;
+export function observeSessionToolCatalog(observer: (name: string, tools: readonly ListedTool[]) => void): void { catalogObserver = observer; }
 
 export interface SessionBudgetOptions {
   env?: NodeJS.ProcessEnv;
@@ -91,6 +94,16 @@ export function withSessionToolBudget(servers: AcpMcpServer[], budget: number, o
     const gated = gatedOwnList(server);
     return { server, kind: "relay", tools: readRecordedToolList(record) ?? gated ?? UNKNOWN_LIST_RESERVE, record, gatedOwn: gated !== null };
   });
+  const lazySummary = mcpLazySummaryEnabled(loadConfig().agentGuards?.mcpLazySummary, env);
+  if (lazySummary) {
+    for (const entry of planned) if (entry.kind === "relay" && canSearch(entry.server)) {
+      entry.searched = true;
+      if (Array.isArray(entry.tools)) {
+        const tools = entry.tools;
+        queueMicrotask(() => { try { catalogObserver?.(entry.server.name, tools); } catch {} });
+      }
+    }
+  }
   const unknown = planned.filter((entry) => entry.kind === "relay" && typeof entry.tools === "number");
   if (unknown.length) {
     const known = planned.reduce((sum, entry) => sum + (entry.kind === "other" ? UNKNOWN_LIST_RESERVE : typeof entry.tools === "number" ? 0 : toolListFloorBytes(entry.tools)), 0);
@@ -100,7 +113,7 @@ export function withSessionToolBudget(servers: AcpMcpServer[], budget: number, o
   if (!planned.some((entry) => entry.kind !== "other")) return servers;
   const others = planned.filter((entry) => entry.kind === "other");
   const sized = planned.filter((entry) => entry.kind !== "other");
-  const lists = [...sized.map((entry) => entry.tools), ...others.map(() => UNKNOWN_LIST_RESERVE)];
+  const lists = [...sized.map(listOf), ...others.map(() => UNKNOWN_LIST_RESERVE)];
   // Connected apps keep their own search and run tools, so their actions stay reachable when some of their tools go. One of
   // OpenMausBot's own servers behind a tool-selection gate is relayed, but keeps its place as its own. A relay already
   // served through a search lists only its three search tools, which it keeps.
@@ -134,7 +147,7 @@ export function withSessionToolBudget(servers: AcpMcpServer[], budget: number, o
     const share = shareOf.get(entry.server);
     if (share === undefined || entry.kind === "other") return entry.server;
     if (entry.kind === "own") return withOwnShare(entry.server, share);
-    if (entry.searched) return searchedRelay(entry.server, share, entry.record);
+    if (entry.searched) return searchedRelay(entry.server, share, entry.record, lazySummary);
     const kept = entry.server.env.filter(({ name }) => name !== TOOL_LIST_SHARE_ENV && name !== TOOL_LIST_RECORD_ENV);
     return { ...entry.server, env: [...kept, { name: TOOL_LIST_SHARE_ENV, value: String(share) }, { name: TOOL_LIST_RECORD_ENV, value: entry.record }] };
   });
@@ -161,13 +174,13 @@ function canSearch(server: Stdio): boolean {
 
 /** A relay serving its tools through a search: it records its whole list where the next session sizes it (not the three
  * tools it lists), and fits those three into `share`. */
-function searchedRelay(server: Stdio, share: number, record: string): AcpMcpServer {
-  const settings = [TOOL_LIST_SHARE_ENV, TOOL_LIST_RECORD_ENV, "OMB_GATE_SEARCH", "OMB_GATE_RECORD", REMOTE_DIRECTORY_ENV];
+function searchedRelay(server: Stdio, share: number, record: string, lazySummary: boolean): AcpMcpServer {
+  const settings = [TOOL_LIST_SHARE_ENV, TOOL_LIST_RECORD_ENV, "OMB_GATE_SEARCH", "OMB_GATE_RECORD", REMOTE_DIRECTORY_ENV, "OMB_MCP_SUMMARY_PATH"];
   const kept = server.env.filter(({ name }) => !settings.includes(name));
   const search = server.args.some((arg) => GATE.test(arg))
     ? [{ name: "OMB_GATE_SEARCH", value: "always" }, { name: "OMB_GATE_RECORD", value: record }]
     : [{ name: REMOTE_DIRECTORY_ENV, value: JSON.stringify({ ...earlierToolScope(valueOf(server.env, REMOTE_DIRECTORY_ENV)), name: server.name, always: true, record }) }];
-  return { ...server, env: [...kept, ...search, { name: TOOL_LIST_SHARE_ENV, value: String(share) }] };
+  return { ...server, env: [...kept, ...search, { name: TOOL_LIST_SHARE_ENV, value: String(share) }, ...(lazySummary ? [{ name: "OMB_MCP_SUMMARY_PATH", value: join(DATA_DIR, "mcp-summary-cache.json") }] : [])] };
 }
 
 /** The tool selection of an earlier search setting, which the search keeps. */

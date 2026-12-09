@@ -39,3 +39,20 @@ it("hides settings when the server does not provide agent guards", async () => {
     }
   } finally { act(() => root.unmount()); }
 });
+
+it("shows and saves the MCP switch only when supported", async () => {
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  try {
+    fixture.config = { agentGuards: { envOverrides: {} } };
+    await act(async () => root.render(createElement(AgentGuardSettings)));
+    expect(host.querySelector('[aria-label="MCP 工具按需加载"]')).toBeNull();
+    fixture.config = { agentGuards: { mcpLazySummary: false, envOverrides: {} } };
+    fixture.api.mockResolvedValue({ agentGuards: { mcpLazySummary: true, envOverrides: {} } });
+    await act(async () => root.render(createElement(AgentGuardSettings)));
+    const button = host.querySelector<HTMLButtonElement>('[aria-label="MCP 工具按需加载"]')!;
+    expect(button).not.toBeNull();
+    await act(async () => button.click());
+    expect(fixture.api).toHaveBeenCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ agentGuards: { mcpLazySummary: true } }) });
+  } finally { act(() => root.unmount()); host.remove(); }
+});

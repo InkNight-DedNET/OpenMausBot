@@ -5,7 +5,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { DATA_TOOLS } from "../data/tools.ts";
 import { ToolDirectory, type CatalogTool } from "../mcp-directory.ts";
@@ -26,7 +26,8 @@ import { acpSessionMcpServers } from "./own-mcp-http.ts";
 import { withSessionToolShares } from "./own-mcp-session-budget.ts";
 // The browser's list as its endpoint serves it: the engine's tools and the script tool the router adds.
 import { BROWSER_CATALOG as BROWSER_TOOLS } from "./own-mcp-session-budget.ts";
-import { SESSION_TOOL_BUDGET_ENV, toolListRecordPath, UNKNOWN_LIST_RESERVE, withSessionToolBudget } from "./session-tool-budget.ts";
+import { observeSessionToolCatalog, SESSION_TOOL_BUDGET_ENV, toolListRecordPath, UNKNOWN_LIST_RESERVE, withSessionToolBudget } from "./session-tool-budget.ts";
+import { readMcpServerSummary, refreshMcpServerSummary } from "../mcp-summary-cache.ts";
 import { acpMcpServers, type AcpMcpServer } from "./turn-mcp.ts";
 import type { SendTurnInput } from "../contracts.ts";
 
@@ -87,6 +88,30 @@ function plan(servers: AcpMcpServer[], recordsDir: string, env: NodeJS.ProcessEn
 
 describe("the session's tool budget over every server", () => {
   const session = [agents, harness("browser"), harness("data"), composio];
+
+  it("forces eligible relays behind search only when lazy summaries are enabled", () => {
+    const recordsDir = mkdtempSync(join(tmpdir(), "stb-lazy-"));
+    const off = plan([searchableWorkspace], recordsDir, { OMB_MCP_LAZY_SUMMARY: "0" }).planned[0]!;
+    const on = plan([searchableWorkspace], recordsDir, { OMB_MCP_LAZY_SUMMARY: "1" }).planned[0]!;
+    expect(envOf(off).OMB_GATE_SEARCH).toBeUndefined();
+    expect(envOf(on).OMB_GATE_SEARCH).toBe("always");
+    expect(envOf(on).OMB_MCP_SUMMARY_PATH).toContain("mcp-summary-cache.json");
+  });
+
+  it("refreshes an observed catalog once and reuses its cached hash", async () => {
+    const recordsDir = mkdtempSync(join(tmpdir(), "stb-summary-"));
+    const cachePath = join(recordsDir, "summary.json");
+    const tools = [{ name: "read", description: "read notes", inputSchema: { type: "object" } }];
+    const generateText = vi.fn().mockResolvedValue("Reads notes");
+    recordToolList(toolListRecordPath(recordsDir, "b1", "workspace"), tools);
+    observeSessionToolCatalog((name, catalog) => refreshMcpServerSummary(name, catalog, { cachePath, helper: () => ({ driverKind: "openai", generateText }) }));
+    plan([searchableWorkspace], recordsDir, { OMB_MCP_LAZY_SUMMARY: "1" });
+    await vi.waitFor(() => expect(readMcpServerSummary("workspace", tools, cachePath)).toBe("Reads notes"));
+    plan([searchableWorkspace], recordsDir, { OMB_MCP_LAZY_SUMMARY: "1" });
+    await Promise.resolve();
+    expect(generateText).toHaveBeenCalledTimes(1);
+    observeSessionToolCatalog(() => {});
+  });
 
   it("a Chief with 74 connected-app tools: without it the CLI leaves out a whole size class, Drive, Docs and Photos with own tools", () => {
     const ownOnly = withSessionToolShares(session, ANTIGRAVITY_CLI_TOOL_BUDGET, () => {});

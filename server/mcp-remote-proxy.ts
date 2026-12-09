@@ -30,6 +30,7 @@ import { lenientToolValidator, schemaProblems } from "./mcp-schema-validator.ts"
 import { fitToolListResult } from "./mcp-tool-schema.ts";
 import { toolSchemaProfileFromEnv } from "./tool-schema-profile.ts";
 import { recordToolList, toolsListResultForSessionShare } from "./tool-list-share.ts";
+import { readMcpServerSummary } from "./mcp-summary-cache.ts";
 import { capToolListResult, toolLimitFromEnv } from "./tool-count-limit.ts";
 import { readStdioLines } from "./stdio-lines.ts";
 import { textOnlyToolsFromEnv, withoutResultImages } from "./mcp-text-only.ts";
@@ -314,7 +315,8 @@ async function directed(message: Json, signal: AbortSignal): Promise<unknown> {
   if (message.method === "tools/list") {
     if (isRecord(message.params) && message.params.cursor !== undefined) throw new Refusal(-32602, "Invalid cursor");
     const { tools, searched } = await currentCatalog(signal);
-    return { tools: searched ? tools.listed(context) : tools.tools };
+    const summaryPath = process.env.OMB_MCP_SUMMARY_PATH;
+    return { tools: searched ? tools.listed({ ...context, ...(summaryPath ? { instructions: readMcpServerSummary(context.server, tools.tools, summaryPath) } : {}) }) : tools.tools };
   }
   if (message.method === "tools/call") return callTool(message.params, signal);
   return upstream(message.method as string, message.params, signal);

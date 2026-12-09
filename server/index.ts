@@ -127,6 +127,8 @@ import { createCacheKeepWarm, keepWarmBusy, type KeepWarmStatus, type KeepWarmTa
 import { createSkillReview, REVIEW_SOURCE, turnToolSteps } from "./skill-review.ts"; import { reviewSignal } from "./review-signals.ts"; import { createRoutineReviewGate, reviewApplyLevel } from "./routine-review-gate.ts";
 import { createSideJobs, helperSelection } from "./side-jobs.ts";
 import { guardEnvOverride } from "./agent-guards.ts";
+import { observeSessionToolCatalog } from "./drivers/session-tool-budget.ts";
+import { refreshMcpServerSummary } from "./mcp-summary-cache.ts";
 import type { CaptureTurn, RoomLine } from "./memory-capture.ts";
 import { createAboutMe } from "./about-me.ts"; import { createPersonPreference } from "./host/person-preference.ts";
 import { botMemoryUpdate, ownersOwnAsk } from "./memory-forget.ts";
@@ -5060,6 +5062,7 @@ const sideJobs = createSideJobs({
   book: (row, reported, threadId) => bookTurnUsage(row, reported, threadId, {}), lightModel: lightModelFor,
   log: (line) => console.log(line),
 });
+observeSessionToolCatalog((serverName, tools) => refreshMcpServerSummary(serverName, tools, { cachePath: join(DATA_DIR, "mcp-summary-cache.json"), helper: () => sideJobs.summaryHelper() }));
 
 const aboutMeFacts = createAboutMe({ read: () => cfg.profile?.aboutMe ?? "", write: (aboutMe) => { saveConfig({ profile: { ...cfg.profile, aboutMe } }); Object.assign(cfg, loadConfig()); },
   changed: () => broadcast({ kind: "config", ...configStatus() }), today: () => memoryDate(), ...(CLOUD_TEAM ? { person: (layer: string, plan: Parameters<typeof teamHost.learnAbout>[1]) => teamHost.learnAbout(layer, plan) } : {}) });
@@ -11509,11 +11512,13 @@ function configStatus() {
     helper: { ...cfg.helper, envOverride: process.env.OMB_HELPER_INSTANCE !== undefined },
     agentGuards: {
       ...cfg.agentGuards,
+      mcpLazySummary: cfg.agentGuards?.mcpLazySummary ?? false,
       envOverrides: {
         toolFailSteerLimit: guardEnvOverride(process.env.OMB_TOOL_FAIL_STREAK_LIMIT),
         toolFailStopLimit: guardEnvOverride(process.env.OMB_TOOL_FAIL_STOP_LIMIT),
         maxToolsPerTurn: guardEnvOverride(process.env.OMB_MAX_TOOLS_PER_TURN),
         acpReAnchorTurns: guardEnvOverride(process.env.OMB_ACP_RE_ANCHOR_TURNS),
+        mcpLazySummary: process.env.OMB_MCP_LAZY_SUMMARY === "1" || process.env.OMB_MCP_LAZY_SUMMARY === "0",
       },
     },
     cloudStarter: cloudPlanTier.starter(), waitingForRoom: engineMemory.waiting(), planTurns: starterCaps.status(), awakeLimit: starterAwake.limit(), pausedBots: starterAwake.paused(), pausedByPerson: botHolds.state(), heldBots: botHolds.heldBots(), ...(routines?.schedulerState().unreadable ? { routinesUnreadable: true } : {}), xai: keyStatus(cfg.xai?.key),

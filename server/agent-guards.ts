@@ -6,8 +6,13 @@ export const agentGuardsSchema = z.object({
   toolFailStopLimit: count.optional(),
   maxToolsPerTurn: count.optional(),
   acpReAnchorTurns: count.optional(),
+  mcpLazySummary: z.boolean().optional(),
 }).strict();
 export type AgentGuards = z.infer<typeof agentGuardsSchema>;
+
+export function mcpLazySummaryEnabled(saved?: boolean, env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.OMB_MCP_LAZY_SUMMARY === "1" ? true : env.OMB_MCP_LAZY_SUMMARY === "0" ? false : saved === true;
+}
 
 export function guardEnvOverride(value: string | undefined): boolean {
   return value !== undefined && /^\d+$/.test(value) && Number.isSafeInteger(Number(value));

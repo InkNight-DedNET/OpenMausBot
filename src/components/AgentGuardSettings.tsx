@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type ConfigStatus } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { SettingRow, SettingsRows } from "./SettingsPrimitives";
+import { SettingRow, SettingsRows, Switch } from "./SettingsPrimitives";
 
 type Field = "toolFailSteerLimit" | "toolFailStopLimit" | "maxToolsPerTurn" | "acpReAnchorTurns";
 const FIELDS: Array<{ key: Field; label: string; help: string; fallback: number }> = [
@@ -30,10 +30,24 @@ function GuardInput({ field, value, overridden, save }: { field: typeof FIELDS[n
 export function AgentGuardSettings() {
   const config = useStoreSelector((state) => state.config);
   const dispatch = useStoreDispatch();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   if (config?.agentGuards === undefined) return null;
   const save = async (key: Field, value: number) => {
     const updated = await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ agentGuards: { [key]: value } }) });
     dispatch({ type: "configStatus", config: updated });
   };
-  return <SettingsRows>{FIELDS.map((field) => <GuardInput key={field.key} field={field} value={config?.agentGuards?.[field.key] ?? field.fallback} overridden={config?.agentGuards?.envOverrides[field.key] === true} save={save} />)}</SettingsRows>;
+  const toggle = async () => {
+    setSaving(true); setError("");
+    try {
+      const updated = await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ agentGuards: { mcpLazySummary: !config.agentGuards!.mcpLazySummary } }) });
+      dispatch({ type: "configStatus", config: updated });
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    finally { setSaving(false); }
+  };
+  return <SettingsRows>{FIELDS.map((field) => <GuardInput key={field.key} field={field} value={config?.agentGuards?.[field.key] ?? field.fallback} overridden={config?.agentGuards?.envOverrides[field.key] === true} save={save} />)}
+    {config.agentGuards.mcpLazySummary !== undefined && <SettingRow title="MCP 工具按需加载" subtitle={config.agentGuards.envOverrides.mcpLazySummary ? "当前由环境变量覆盖。" : "通过搜索目录按需加载外部工具。"} message={error || undefined}>
+      <Switch checked={config.agentGuards.mcpLazySummary} disabled={saving} aria-label="MCP 工具按需加载" onClick={() => void toggle()} />
+    </SettingRow>}
+  </SettingsRows>;
 }

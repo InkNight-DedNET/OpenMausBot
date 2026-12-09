@@ -101,6 +101,7 @@ interface SideJobContext {
 export interface SideJobs {
   /** Null when nobody can write it. `at.instance` and `at.modelSelection` identify the conversation's engine and model. */
   text(job: SideJob, botId: string, at?: SideJobContext): SideJobText | null;
+  summaryHelper(): { driverKind: string; generateText(prompt: string): Promise<string> } | null;
 }
 
 type TextCall = (prompt: string, options?: TextGenerationOptions) => Promise<string>;
@@ -357,5 +358,13 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
   }
   return {
     text: (job, botId, at = {}) => queued(job, find(job, botId, at)),
+    summaryHelper: () => {
+      const helper = usableHelper();
+      if (!helper || helper.instance.driverKind === "antigravityAgent") return null;
+      return { driverKind: helper.instance.driverKind, generateText: (prompt) => {
+        deps.assertWithinBudget();
+        return (deps.slots ?? backgroundTextSlots).run(() => helper.call(prompt, { ...(helper.model ? { model: helper.model } : {}), timeoutMs: 30_000, maxOutputTokens: 120 }));
+      } };
+    },
   };
 }

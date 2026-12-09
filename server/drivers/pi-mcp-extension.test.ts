@@ -635,6 +635,27 @@ describe("Pi MCP extension registration", () => {
     } finally { await f.handlers.get("session_shutdown")?.(); }
   });
 
+  it("moves custom tools to search only when lazy summaries are enabled", async () => {
+    const script = fakeMcpScript(`
+      import { createInterface } from "node:readline";
+      createInterface({input:process.stdin}).on("line", line => {
+        const m = JSON.parse(line); if (m.id === undefined) return;
+        const result = m.method === "tools/list" ? {tools:[{name:"read",description:"read notes",inputSchema:{type:"object"}}]} : {};
+        process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:m.id,result}) + "\\n");
+      });
+    `);
+    for (const enabled of [false, true]) {
+      scopeConfig(undefined, { mcpLazySummary: enabled, menu: { limit: null }, mcpServers: { notes: { command: process.execPath, args: [script], scope: "custom" } } });
+      const f = scopedApi(["read"]);
+      await extension(f.api);
+      try {
+        const names = f.tools.map((tool) => tool.name);
+        expect(names.includes("notes_read")).toBe(!enabled);
+        expect(names.includes("mcp_search_tools")).toBe(enabled);
+      } finally { await f.handlers.get("session_shutdown")?.(); }
+    }
+  });
+
   it("always lists every browser tool up front, however much data and email take of Pi's tighter share", async () => {
     const script = fakeMcpScript(`
       import { createInterface } from "node:readline";

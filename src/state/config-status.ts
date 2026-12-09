@@ -24,7 +24,7 @@ export interface OpenAiCompatCustomHeadersSummary {
 
 /** GET /api/config — configured flags only; secrets are never echoed. */
 export interface ConfigStatus {
-  agentGuards?: { toolFailSteerLimit?: number; toolFailStopLimit?: number; maxToolsPerTurn?: number; acpReAnchorTurns?: number; envOverrides: Record<"toolFailSteerLimit" | "toolFailStopLimit" | "maxToolsPerTurn" | "acpReAnchorTurns", boolean> };
+  agentGuards?: { toolFailSteerLimit?: number; toolFailStopLimit?: number; maxToolsPerTurn?: number; acpReAnchorTurns?: number; mcpLazySummary?: boolean; envOverrides: Record<"toolFailSteerLimit" | "toolFailStopLimit" | "maxToolsPerTurn" | "acpReAnchorTurns", boolean> & { mcpLazySummary?: boolean } };
   helper?: { instanceId?: string; model?: string; envOverride: boolean };
   /** The privacy switches in force on this server; absent from older servers, where both are on. */
   privacy?: import("../../shared/privacy").PrivacyStatus;
