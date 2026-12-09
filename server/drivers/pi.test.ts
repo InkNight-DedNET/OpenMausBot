@@ -1038,13 +1038,16 @@ describe("PiDriver turns (fake CLI)", () => {
     expect(instance.adapter.hasSession("t-tool")).toBe(false);
   });
 
-  it("aborts a turn after the same tool fails three times", async () => {
-    const tools = Array.from({ length: 3 }, () => ({ name: "bash", isError: true }));
-    await create("tooluse", { FAKE_PI_TOOLS: JSON.stringify(tools) });
+  it.each([3, 6])("keeps running at three failures and stops at six (%i failures)", async (count) => {
+    const tools = Array.from({ length: count }, () => ({ name: "bash", isError: true }));
+    const dir = mkdtempSync(join(tmpdir(), "omb-pi-breaker-"));
+    const dump = join(dir, "rpc.jsonl");
+    await create("tooluse", { FAKE_PI_TOOLS: JSON.stringify(tools), FAKE_PI_DUMP: dump, FAKE_PI_TOOL_END_DELAY: "150" });
     await instance.adapter.sendTurn({ threadId: "t-break-failures", text: "go" });
     const done = await recorder.until((event) => event.type === "turn.completed");
-    expect(done).toMatchObject({ ok: false, stopReason: "failed" });
-    expect(recorder.events).toContainEqual(expect.objectContaining({ type: "runtime.error", message: "Tool bash failed 3 consecutive times; stopping this turn." }));
+    expect(done).toMatchObject(count === 3 ? { ok: true } : { ok: false, stopReason: "failed" });
+    expect(recorder.events.some((event) => event.type === "runtime.error" && event.message.includes("failed 6 consecutive"))).toBe(count === 6);
+    if (count === 3) expect(readFileSync(dump, "utf8")).toContain("Stop retrying blindly");
   });
 
   it("emits each assistant text block before the tool that follows it", async () => {

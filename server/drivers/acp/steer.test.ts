@@ -158,6 +158,18 @@ describe("acpPromptSteering", () => {
     expect(await failing.steer("late")).toBe("refused");
     expect(await acpPromptSteering(() => false, async () => ({})).steer("x")).toBe("refused");
   });
+
+  it("does not fail the turn when a best-effort steer fails", async () => {
+    const steering = acpPromptSteering(() => true, () => Promise.reject(new Error("boom")));
+    expect(await steering.steer("automatic reminder", { bestEffort: true })).toBe("steered");
+    await steering.promptAnswered();
+    expect(steering.failure).toBeUndefined();
+    const rejected = acpPromptSteering(() => true, async () => ({ stopReason: "error" }));
+    await rejected.steer("automatic reminder", { bestEffort: true });
+    await rejected.promptAnswered();
+    expect(rejected.replies).toEqual([]);
+    expect(rejected.bestEffortReplies).toEqual([{ stopReason: "error" }]);
+  });
 });
 
 describe("a prompt steer gated by the release initialize reports", () => {

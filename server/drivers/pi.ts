@@ -1,5 +1,5 @@
 import { piModelId } from "./pi-model-id.ts";
-import { ToolLoopBreaker } from "./tool-loop-breaker.ts";
+import { ToolLoopBreaker, type ToolLoopAction } from "./tool-loop-breaker.ts";
 import { RuntimeNoticeError, runtimeErrorText } from "./runtime-notice-error.ts";
 // The pi coding agent (@earendil-works/pi-coding-agent) over its own stdio JSON-RPC mode
 // (`pi --mode rpc`), not ACP. pi is BYOK and reads auth.json from its agent folder itself, so this driver
@@ -534,9 +534,10 @@ export const PiDriver: ProviderDriver<PiConfig> = {
         return settle(true, "cancelled");
       };
 
-      const breakTurn = (reason: string | undefined) => {
-        if (!reason || settled) return;
-        emit({ ...base(threadId, turnId), type: "runtime.error", message: reason });
+      const breakTurn = (decision: ToolLoopAction | undefined) => {
+        if (!decision || settled) return;
+        if (decision.action === "steer") { void steerActiveTurn(decision.reason).catch(() => {}); return; }
+        emit({ ...base(threadId, turnId), type: "runtime.error", message: decision.reason });
         try { send({ type: "abort" }); } catch {}
         void settle(false, "failed");
       };
@@ -567,6 +568,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
         if (settled) return;
         switch (evt.type) {
           case "response": {
+            if (evt.command === "prompt" && evt.success) promptAccepted = true;
             const key = typeof evt.id === "string" && responseWaiters.has(evt.id) ? evt.id : evt.command;
             if (key && responseWaiters.has(key)) {
               const waiter = responseWaiters.get(key)!;

@@ -237,11 +237,14 @@ const streamToolTurn = () => {
     send({ type: "tool_execution_start", toolCallId, toolName: call.name, args: call.args });
     send({ type: "tool_execution_end", toolCallId, toolName: call.name, isError: call.isError ?? false, result: call.result ?? { content: [{ type: "text", text: "Tool completed" }] } });
   }
-  send({ type: "turn_end", message: { stopReason: "toolUse", usage: { input: 5, output: 1 } }, usage: { input: 5, output: 1 } });
-  send({ type: "turn_start" });
-  send({ type: "message_update", usage: { input: 0, output: 0 }, assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "done" } });
-  send({ type: "turn_end", message: { stopReason: "end_turn", usage: { input: 12, output: 2 } }, usage: { input: 12, output: 2 } });
-  send({ type: "agent_end" });
+  const finish = () => {
+    send({ type: "turn_end", message: { stopReason: "toolUse", usage: { input: 5, output: 1 } }, usage: { input: 5, output: 1 } });
+    send({ type: "turn_start" });
+    send({ type: "message_update", usage: { input: 0, output: 0 }, assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "done" } });
+    send({ type: "turn_end", message: { stopReason: "end_turn", usage: { input: 12, output: 2 } }, usage: { input: 12, output: 2 } });
+    send({ type: "agent_end" });
+  };
+  if (process.env.FAKE_PI_TOOL_END_DELAY) setTimeout(finish, Number(process.env.FAKE_PI_TOOL_END_DELAY)); else finish();
 };
 
 // pi's real Usage shape (pi-ai): cached tokens and the priced cost ride on message.usage, not a top-level usage.

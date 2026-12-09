@@ -423,6 +423,14 @@ describe("ACP turns (fake CLI)", () => {
     } finally { vi.unstubAllEnvs(); }
   });
 
+  it.each([3, 6])("notifies at three failures and stops at six without ACP steer (%i failures)", async (count) => {
+    await create(AcmeDriver, count === 3 ? "failure-three" : "failure-six");
+    const { turnId } = await instance.adapter.sendTurn({ threadId: `t-fail-${count}`, text: "go" });
+    await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+    expect(recorder.events.filter((event) => event.type === "runtime.notice" && event.message.includes("read failed 3"))).toHaveLength(1);
+    expect(recorder.events.some((event) => event.type === "runtime.error" && event.message.includes("read failed 6"))).toBe(count === 6);
+  });
+
   it("completes a finished tool call once, though a later terminal update names it again", async () => {
     await create(AcmeDriver, "finished-tools");
     const { turnId } = await instance.adapter.sendTurn({ threadId: "t-finished-twice", text: "go" });

@@ -1691,6 +1691,12 @@ function handle(msg: any) {
         }
         return;
       }
+      if (mode === "failure-three" || mode === "failure-six") {
+        const count = mode === "failure-three" ? 3 : 6;
+        for (let i = 0; i < count; i++) out({ jsonrpc: "2.0", method: "session/update", params: { update: { sessionUpdate: "tool_call", toolCallId: `failed-${i}`, status: "failed", title: "read" } } });
+        complete();
+        return;
+      }
       if (mode === "finished-tools") {
         const update = (u: Record<string, unknown>) => out({ jsonrpc: "2.0", method: "session/update", params: { update: u } });
         // An unkeyed call left running, so an unkeyed finished one must not take its place in the queue.

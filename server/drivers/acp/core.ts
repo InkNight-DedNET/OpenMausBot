@@ -10,7 +10,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { answerClientFileRequest } from "./client-file-request.ts"; import { loadUntilReplayQuiet } from "./load-replay.ts";
 import { createHash } from "node:crypto";
-import { ToolLoopBreaker } from "../tool-loop-breaker.ts";
+import { ToolLoopBreaker, type ToolLoopAction } from "../tool-loop-breaker.ts";
 
 import { PROVIDER_CREDENTIAL_ENV, stripControlPlaneEnv, stripCredentialEnv, WORKSPACE_CREDENTIAL_ENV } from "../../config.ts";
 import { openStartupModelCatalog, startupRefreshNow } from "../../startup-model-catalog.ts";
@@ -713,14 +713,26 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           const u = filterUpdate ? filterUpdate(p.update ?? {}) : p.update ?? {};
           if (!u || (u.sessionUpdate === "agent_message_chunk" && typeof u.content?.text === "string" && current.steering?.swallow(u.content.text))) return;
           const finished = u.status === "completed" || u.status === "failed";
+          const breakTurn = (decision: ToolLoopAction | undefined) => {
+            if (!decision) return;
+            if (decision.action === "stop") {
+              emit({ ...base(threadId, current.turnId), type: "runtime.error", message: decision.reason });
+              active.get(threadId)?.interrupt();
+              return;
+            }
+            const notice = () => emit({ ...base(threadId, current.turnId), type: "runtime.notice", message: decision.reason });
+            if (!current.steering) { notice(); return; }
+            void current.steering.steer(decision.reason, { bestEffort: true }).then((outcome) => {
+              if (outcome !== "steered") notice();
+            }, notice);
+          };
           const toolEnded = (itemId: string | undefined) => {
             // a repeat update names an already-ended tool and emits nothing; the window only opens on a real end
             for (const event of acpToolEndEvents(u, itemId, current.endedToolIds, { ids: current.ownScreenToolIds, servers: current.ownScreen }, support.toolMedia && ((update) => support.toolMedia!(update, { env, cwd })))) {
               trackToolEndShown(current.state);
               emit({ ...base(threadId, current.turnId), ...event });
               if (itemId && event.type === "item.completed" && event.itemType === "tool") {
-                const reason = toolBreakers.get(current)?.end(itemId, event.ok !== false);
-                if (reason) { emit({ ...base(threadId, current.turnId), type: "runtime.error", message: reason }); active.get(threadId)?.interrupt(); }
+                breakTurn(toolBreakers.get(current)?.end(itemId, event.ok !== false));
               }
             }
           };
@@ -766,8 +778,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               // tool_call_update after it.
               const itemId = (typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId
                 : finished ? `acp-tool-unkeyed-${++unkeyedToolSeq}` : nextUnkeyedToolId(current);
-              const reason = toolBreakers.get(current)?.start(itemId, typeof u.title === "string" ? u.title.slice(0, 80) : "");
-              if (reason) { emit({ ...base(threadId, current.turnId), type: "runtime.error", message: reason }); active.get(threadId)?.interrupt(); }
+              breakTurn(toolBreakers.get(current)?.start(itemId, typeof u.title === "string" ? u.title.slice(0, 80) : ""));
               emit({
                 ...base(threadId, current.turnId),
                 type: "item.started",
@@ -1331,11 +1342,12 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             // session/prompt resolving is the acceptance boundary: a rejected or reported-failed prompt leaves no receipt.
             if (pendingSplitReceipt && !failure) commitPromptSplitReceipt(DRIVER_KIND, pendingSplitReceipt, { compacted: state.usageCompacted, last: state.usageLast, peak: state.usagePeak });
             const answers = turnAnswers(support.steer, result, current.steering?.replies);
+            const usageAnswers = turnAnswers(support.steer, result, [...(current.steering?.replies ?? []), ...(current.steering?.bestEffortReplies ?? [])]);
             if (current.steering?.failure !== undefined && !state.stopped) throw current.steering.failure;
             const runOf = (answer: unknown) => support.steer && "run" in support.steer ? support.steer.run?.(answer) : undefined;
-            for (const [index, answer] of answers.entries()) {
+            for (const [index, answer] of usageAnswers.entries()) {
               const run = runOf(answer);
-              if (run !== undefined && answers.slice(index + 1).some((later) => runOf(later) === run)) continue;
+              if (run !== undefined && usageAnswers.slice(index + 1).some((later) => runOf(later) === run)) continue;
               const tokens = promptTokenUsage(answer);
               if (tokens) emit({ ...base(threadId, turnId), type: "thread.token-usage.updated", ...tokens });
             }

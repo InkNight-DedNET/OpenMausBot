@@ -41,12 +41,13 @@ export type AcpSteerSupport = AcpCommandSteer | AcpRequestSteer | AcpPromptSteer
 export interface AcpTurnSteering {
   /** True for the agent's answer to a steer still out, which is never part of the reply. */
   swallow(chunk: string): boolean;
-  steer(text: string): Promise<SteerOutcome>;
+  steer(text: string, options?: { bestEffort?: boolean }): Promise<SteerOutcome>;
   /** The turn's own prompt is answered: no new steer starts. Null when no steer is out; otherwise resolves once they
    * have ended, and a steer the agent ran as a prompt of its own streams into this turn until then. */
   promptAnswered(): Promise<void> | null;
   /** Replies of the steer prompts that ended, once `promptAnswered` has resolved. */
   replies?: unknown[];
+  bestEffortReplies?: unknown[];
   /** A steer prompt that failed after it was reported as steered. */
   failure?: unknown;
 }
@@ -146,13 +147,14 @@ export function acpPromptSteering(running: () => boolean, send: (text: string) =
   const pending = new Set<Promise<unknown>>();
   const steering: AcpTurnSteering = {
     replies: [],
+    bestEffortReplies: [],
     swallow: () => false,
-    async steer(text) {
+    async steer(text, options) {
       const guidance = text.trim();
       if (!guidance || answered || !running()) return "refused";
       const sent = send(guidance).then(
-        (reply) => { steering.replies!.push(reply); },
-        (error) => { steering.failure ??= error; },
+        (reply) => { (options?.bestEffort ? steering.bestEffortReplies! : steering.replies!).push(reply); },
+        (error) => { if (!options?.bestEffort) steering.failure ??= error; },
       ).finally(() => pending.delete(sent));
       pending.add(sent);
       return "steered";
