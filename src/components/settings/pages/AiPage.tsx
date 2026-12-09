@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "@/lib/i18n";
+import { useStoreSelector } from "@/state/store-select";
 import { AdminOnly } from "../../AdminOnly";
 import { AutomaticRecoverySettings } from "../../AutomaticRecoverySettings";
 import { ContinueAfterLimitSetting } from "../../ContinueAfterLimitSetting";
@@ -18,6 +19,7 @@ import { useSettingsShell } from "../settings-shell";
 
 export function AiPage() {
   const { ctx, anchor } = useSettingsShell();
+  const config = useStoreSelector((state) => state.config);
   const [more, setMore] = useState(false);
   // Simple ends after Providers: Other services is one closed fold row, so the page fits one window.
   const asksForKeys = anchor === "ai-keys" || anchor === KEYS_ANCHOR_FOR_FOCUS;
@@ -44,8 +46,8 @@ export function AiPage() {
       )}
       <AdvancedSection anchor="backup-model"><SettingsGroup label={t("settings.ai.backupModel")} block="backup-model"><AutomaticRecoverySettings /></SettingsGroup><SettingsGroup label={t("settings.continueAfterLimit.group")} block="continue-after-limit"><ContinueAfterLimitSetting /></SettingsGroup></AdvancedSection>
       <AdvancedSection anchor="routing"><DecisionModelSettings /></AdvancedSection>
-      <AdvancedSection anchor="helper"><SettingsGroup label="Helper model" block="helper"><HelperModelSettings /></SettingsGroup></AdvancedSection>
-      <AdvancedSection anchor="agent-guards"><SettingsGroup label="Agent 保护与缓存" block="agent-guards"><AgentGuardSettings /></SettingsGroup></AdvancedSection>
+      {config?.helper !== undefined && <AdvancedSection anchor="helper"><SettingsGroup label="Helper model" block="helper"><HelperModelSettings /></SettingsGroup></AdvancedSection>}
+      {config?.agentGuards !== undefined && <AdvancedSection anchor="agent-guards"><SettingsGroup label="Agent 保护与缓存" block="agent-guards"><AgentGuardSettings /></SettingsGroup></AdvancedSection>}
       <AdvancedSection anchor="images"><ImageGenerationSettings /></AdvancedSection>
       <AdvancedSection anchor="videos"><VideoGenerationSettings /></AdvancedSection>
     </AdminOnly>

@@ -30,6 +30,7 @@ function GuardInput({ field, value, overridden, save }: { field: typeof FIELDS[n
 export function AgentGuardSettings() {
   const config = useStoreSelector((state) => state.config);
   const dispatch = useStoreDispatch();
+  if (config?.agentGuards === undefined) return null;
   const save = async (key: Field, value: number) => {
     const updated = await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ agentGuards: { [key]: value } }) });
     dispatch({ type: "configStatus", config: updated });

@@ -10,6 +10,7 @@ export function HelperModelSettings() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const helper = config?.helper;
+  if (helper === undefined) return null;
   const engines = instances.filter((instance) => instance.snapshot.state === "available" && !instance.policy);
   const engine = engines.find((instance) => instance.instanceId === helper?.instanceId);
   const save = async (next: { instanceId?: string; model?: string }) => {

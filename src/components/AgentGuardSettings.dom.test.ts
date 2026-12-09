@@ -3,16 +3,17 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 
-const fixture = vi.hoisted(() => ({ api: vi.fn(), dispatch: vi.fn() }));
+const fixture = vi.hoisted(() => ({ api: vi.fn(), dispatch: vi.fn(), config: {} as Record<string, unknown> | null }));
 vi.mock("@/state/store", () => ({ api: fixture.api }));
 vi.mock("@/state/store-select", () => ({
   useStoreDispatch: () => fixture.dispatch,
-  useStoreSelector: (select: (state: unknown) => unknown) => select({ config: { agentGuards: { toolFailSteerLimit: 3, envOverrides: { toolFailSteerLimit: true } } } }),
+  useStoreSelector: (select: (state: unknown) => unknown) => select({ config: fixture.config }),
 }));
 const { AgentGuardSettings } = await import("./AgentGuardSettings");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 it("shows the override and saves a changed limit", async () => {
+  fixture.config = { agentGuards: { toolFailSteerLimit: 3, envOverrides: { toolFailSteerLimit: true } } };
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host);
   fixture.api.mockResolvedValue({ agentGuards: { toolFailSteerLimit: 4 } });
@@ -25,4 +26,16 @@ it("shows the override and saves a changed limit", async () => {
     await act(async () => { input.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
     expect(fixture.api).toHaveBeenCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ agentGuards: { toolFailSteerLimit: 4 } }) });
   } finally { act(() => root.unmount()); host.remove(); }
+});
+
+it("hides settings when the server does not provide agent guards", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    for (const config of [null, {}]) {
+      fixture.config = config;
+      await act(async () => root.render(createElement(AgentGuardSettings)));
+      expect(host.childElementCount).toBe(0);
+    }
+  } finally { act(() => root.unmount()); }
 });
