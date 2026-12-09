@@ -1038,6 +1038,15 @@ describe("PiDriver turns (fake CLI)", () => {
     expect(instance.adapter.hasSession("t-tool")).toBe(false);
   });
 
+  it("aborts a turn after the same tool fails three times", async () => {
+    const tools = Array.from({ length: 3 }, () => ({ name: "bash", isError: true }));
+    await create("tooluse", { FAKE_PI_TOOLS: JSON.stringify(tools) });
+    await instance.adapter.sendTurn({ threadId: "t-break-failures", text: "go" });
+    const done = await recorder.until((event) => event.type === "turn.completed");
+    expect(done).toMatchObject({ ok: false, stopReason: "failed" });
+    expect(recorder.events).toContainEqual(expect.objectContaining({ type: "runtime.error", message: "Tool bash failed 3 consecutive times; stopping this turn." }));
+  });
+
   it("emits each assistant text block before the tool that follows it", async () => {
     await create("interleave");
     await instance.adapter.sendTurn({ threadId: "t-interleave", text: "go", model: "ollama-cloud/glm-5.2" });

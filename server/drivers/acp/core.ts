@@ -10,6 +10,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { answerClientFileRequest } from "./client-file-request.ts"; import { loadUntilReplayQuiet } from "./load-replay.ts";
 import { createHash } from "node:crypto";
+import { ToolLoopBreaker } from "../tool-loop-breaker.ts";
 
 import { PROVIDER_CREDENTIAL_ENV, stripControlPlaneEnv, stripCredentialEnv, WORKSPACE_CREDENTIAL_ENV } from "../../config.ts";
 import { openStartupModelCatalog, startupRefreshNow } from "../../startup-model-catalog.ts";
@@ -384,6 +385,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
       };
       const active = new Map<string, AcpTurnOwner>();
       const sessions = new Map<string, AcpSession>();
+      const toolBreakers = new WeakMap<AcpTurn, ToolLoopBreaker>();
     // Retain every closing Qwen child until its tree is gone: closing drops the pool entry, not its native writer lease.
       const retiring = new Map<string, Set<ReturnType<typeof spawnCli>>>();
       // Other agents get 5 s to leave on their own after EOF, as before, then their tree is stopped; no turn waits for them,
@@ -716,6 +718,10 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             for (const event of acpToolEndEvents(u, itemId, current.endedToolIds, { ids: current.ownScreenToolIds, servers: current.ownScreen }, support.toolMedia && ((update) => support.toolMedia!(update, { env, cwd })))) {
               trackToolEndShown(current.state);
               emit({ ...base(threadId, current.turnId), ...event });
+              if (itemId && event.type === "item.completed" && event.itemType === "tool") {
+                const reason = toolBreakers.get(current)?.end(itemId, event.ok !== false);
+                if (reason) { emit({ ...base(threadId, current.turnId), type: "runtime.error", message: reason }); active.get(threadId)?.interrupt(); }
+              }
             }
           };
           switch (u.sessionUpdate) {
@@ -760,6 +766,8 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               // tool_call_update after it.
               const itemId = (typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId
                 : finished ? `acp-tool-unkeyed-${++unkeyedToolSeq}` : nextUnkeyedToolId(current);
+              const reason = toolBreakers.get(current)?.start(itemId, typeof u.title === "string" ? u.title.slice(0, 80) : "");
+              if (reason) { emit({ ...base(threadId, current.turnId), type: "runtime.error", message: reason }); active.get(threadId)?.interrupt(); }
               emit({
                 ...base(threadId, current.turnId),
                 type: "item.started",
@@ -1044,6 +1052,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             extension: (method, text) => request(method, { sessionId: session.sessionId, prompt: [{ type: "text", text }] }, STEER_REQUEST_TIMEOUT_MS),
           }),
         };
+        toolBreakers.set(current, new ToolLoopBreaker());
 
         const interrupt = () => {
           state.stopped = true;

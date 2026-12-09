@@ -413,6 +413,16 @@ describe("ACP turns (fake CLI)", () => {
     expect(limits).toEqual([10]);
   });
 
+  it("cancels a turn when its tool call limit is exceeded", async () => {
+    vi.stubEnv("OMB_MAX_TOOLS_PER_TURN", "1");
+    try {
+      await create(AcmeDriver, "finished-tools");
+      const { turnId } = await instance.adapter.sendTurn({ threadId: "t-tool-cap", text: "go" });
+      await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      expect(recorder.events).toContainEqual(expect.objectContaining({ type: "runtime.error", message: "Tool call limit exceeded (1 per turn)." }));
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it("completes a finished tool call once, though a later terminal update names it again", async () => {
     await create(AcmeDriver, "finished-tools");
     const { turnId } = await instance.adapter.sendTurn({ threadId: "t-finished-twice", text: "go" });

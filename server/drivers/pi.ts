@@ -1,4 +1,5 @@
 import { piModelId } from "./pi-model-id.ts";
+import { ToolLoopBreaker } from "./tool-loop-breaker.ts";
 import { RuntimeNoticeError, runtimeErrorText } from "./runtime-notice-error.ts";
 // The pi coding agent (@earendil-works/pi-coding-agent) over its own stdio JSON-RPC mode
 // (`pi --mode rpc`), not ACP. pi is BYOK and reads auth.json from its agent folder itself, so this driver
@@ -436,6 +437,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
         }
       })();
       let assistantText = "";
+      const toolBreaker = new ToolLoopBreaker();
       let compactionObserved = false;
       const responseWaiters = new Map<string, { resolve: (data: unknown) => void; reject: (err: Error) => void; timer?: NodeJS.Timeout }>();
       // Steers correlate by a unique id, so concurrent steers never share or overwrite a waiter.
@@ -532,6 +534,13 @@ export const PiDriver: ProviderDriver<PiConfig> = {
         return settle(true, "cancelled");
       };
 
+      const breakTurn = (reason: string | undefined) => {
+        if (!reason || settled) return;
+        emit({ ...base(threadId, turnId), type: "runtime.error", message: reason });
+        try { send({ type: "abort" }); } catch {}
+        void settle(false, "failed");
+      };
+
       // pi queues a steer into the running agent without aborting the step, answers success only after session.steer()
       // accepted it and echoes each frame's id. Before this turn's prompt is accepted a steer would start its own run.
       const steerActiveTurn = async (text: string): Promise<SteerOutcome> => {
@@ -581,6 +590,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
           }
           case "tool_execution_start": {
             flushAssistantText();
+            if (evt.toolCallId) breakTurn(toolBreaker.start(evt.toolCallId, evt.toolName ?? ""));
             emit({
               ...base(threadId, turnId),
               type: "item.started",
@@ -601,6 +611,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
               ok: !evt.isError,
               output: toolDetailPreview(evt.result),
             });
+            if (evt.toolCallId) breakTurn(toolBreaker.end(evt.toolCallId, !evt.isError));
             return;
           }
           case "extension_ui_request": {
