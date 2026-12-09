@@ -62,6 +62,13 @@ describe("configuration boundaries", () => {
     expect(parseConfigPatch({ features: { promotions: true } }).features).toEqual({ promotions: true });
     expect(() => parseConfigPatch({ features: { promotions: "off" } })).toThrow();
   });
+
+  it("validates global helper settings and accepts clearing them", () => {
+    expect(parseConfigPatch({ helper: { instanceId: "openrouter", model: "vendor/model" } }).helper)
+      .toEqual({ instanceId: "openrouter", model: "vendor/model" });
+    expect(parseConfigPatch({ helper: {} }).helper).toEqual({});
+    expect(() => parseConfigPatch({ helper: { instanceId: "x", model: "-invalid" } })).toThrow();
+  });
   it("loads and takes a retired features.teamBoard without keeping it: the Team Board has no switch", () => {
     expect(parseStoredConfig({ features: { teamBoard: true, threadTabs: true } }).features).toEqual({ threadTabs: true });
     expect(parseStoredConfig({ features: { allPlaces: true } }).features).toEqual({ allPlaces: true });
@@ -814,6 +821,18 @@ describe("a config.json saved with a byte order mark", () => {
   // Windows PowerShell's Set-Content -Encoding UTF8 and Notepad's "UTF-8 with
   // BOM" put U+FEFF before the first brace, which JSON.parse refuses.
   const bom = "\uFEFF";
+
+  it("persists and clears the global helper as a complete selection", () => {
+    const path = join(DATA_DIR, "config.json");
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(path, JSON.stringify({ helper: { instanceId: "old", model: "old-model" } }));
+    try {
+      saveConfig(parseConfigPatch({ helper: { instanceId: "openrouter", model: "vendor/model" } }));
+      expect(loadConfig().helper).toEqual({ instanceId: "openrouter", model: "vendor/model" });
+      saveConfig(parseConfigPatch({ helper: {} }));
+      expect(loadConfig().helper).toEqual({});
+    } finally { rmSync(path, { force: true }); }
+  });
 
   it("loads instead of being ignored", () => {
     const path = join(DATA_DIR, "config.json");

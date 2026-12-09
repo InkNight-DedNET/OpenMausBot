@@ -169,6 +169,16 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       }
       if (hostedModels && ["instances", "anthropic", "openai", "openrouter", "openaiCompat", "xai", "mistral", "minimax", "cerebras", "groq", "greenference", "modelgo", "meta", "opencodeGo"].some(key => Object.hasOwn(body, key))) return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });
       const patch = parseConfigPatchForPerson(body);
+      if (patch.helper?.instanceId) {
+        const instance = registry.get(patch.helper.instanceId);
+        if (!instance?.enabled || !instance.generateText) return json(res, 400, { error: "Select an enabled provider that supports background text." });
+        const refusal = policyModelRefusal(instance);
+        if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
+        if (patch.helper.model) {
+          const checked = checkedModelSelection({ instanceId: patch.helper.instanceId, model: patch.helper.model });
+          if (!checked.ok) return json(res, checked.status, refusalBody(checked));
+        }
+      }
       if (deps.cloudTeam && patch.browserEngine?.egress?.proxy !== undefined && !(auth.kind === "session" && auth.session.teamRole === "owner")) {
         return json(res, 403, { error: "Only the Team Cloud owner can configure the browser proxy." });
       }

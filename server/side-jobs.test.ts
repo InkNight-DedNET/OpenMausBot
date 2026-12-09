@@ -150,8 +150,8 @@ describe("background model settings", () => {
     expect(helperSelection({ helper: { instanceId: "claude" } }, { OMB_HELPER_MODEL: "--print" })).toBeNull();
   });
 
-  it("is not something a settings request can switch on, and a mistyped entry never costs the rest of the file", () => {
-    expect(parseConfigPatch({ helper: { instanceId: "claude" }, language: "en" })).toEqual({ language: "en" });
+  it("accepts settings requests and a mistyped entry never costs the rest of the file", () => {
+    expect(parseConfigPatch({ helper: { instanceId: "claude" }, language: "en" })).toEqual({ helper: { instanceId: "claude" }, language: "en" });
     expect(parseStoredConfig({ helper: { instanceId: "claude" } })).toEqual({ helper: { instanceId: "claude" } });
     expect(parseStoredConfig({ helper: "claude", language: "en" })).toEqual({ language: "en" });
     expect(parseStoredConfig({ helper: { instanceId: 7 }, language: "en" })).toEqual({ language: "en" });

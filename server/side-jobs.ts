@@ -14,8 +14,7 @@ import type { LightModel, LightModelEngine } from "./suggested-reply/light-model
 import { fastModelFor } from "./turn-route.ts";
 import type { UsageRow, UsageTrigger } from "./usage-ledger.ts";
 
-/** config.json `helper`: a connected instance and optionally one of its models. Stored config only, so a settings
- * request cannot set it; a mistyped entry reads as no helper rather than costing the whole config. */
+/** config.json `helper`: a connected instance and optionally one of its models. */
 export const helperStoredShape = {
   helper: z.object({
     instanceId: z.string().trim().max(200).optional(),
