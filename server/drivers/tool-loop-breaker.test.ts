@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { ToolLoopBreaker } from "./tool-loop-breaker.ts";
 
 describe("tool loop breaker", () => {
+  it("uses saved limits with valid environment values taking precedence", () => {
+    const saved = { toolFailSteerLimit: 2, toolFailStopLimit: 0 };
+    const fromSaved = new ToolLoopBreaker({}, saved);
+    fromSaved.start("1", "read"); fromSaved.end("1", false);
+    fromSaved.start("2", "read"); expect(fromSaved.end("2", false)?.action).toBe("steer");
+    const fromEnv = new ToolLoopBreaker({ OMB_TOOL_FAIL_STREAK_LIMIT: "1" }, saved);
+    fromEnv.start("1", "read"); expect(fromEnv.end("1", false)?.action).toBe("steer");
+  });
   it("steers once at three, stops at six, and resets after success", () => {
     const breaker = new ToolLoopBreaker({});
     const run = (id: string, ok = false) => { breaker.start(id, "read"); return breaker.end(id, ok); };

@@ -57,6 +57,11 @@ const reloaded = (patch: object, cfg: AppConfig = {}) =>
   changedInstanceIds(engineLaunches(instanceConfigs(cfg), {}), engineLaunches(instanceConfigs({ ...cfg, ...patch } as AppConfig), {}));
 
 describe("configuration boundaries", () => {
+  it("validates nonnegative agent guard limits", () => {
+    expect(parseConfigPatch({ agentGuards: { toolFailSteerLimit: 0, toolFailStopLimit: 6, maxToolsPerTurn: 5, acpReAnchorTurns: 16 } }).agentGuards)
+      .toEqual({ toolFailSteerLimit: 0, toolFailStopLimit: 6, maxToolsPerTurn: 5, acpReAnchorTurns: 16 });
+    for (const value of [-1, 1.5, "2"]) expect(() => parseConfigPatch({ agentGuards: { acpReAnchorTurns: value } })).toThrow();
+  });
   it("keeps the optional promotions preference in stored config and patches", () => {
     expect(parseStoredConfig({ features: { promotions: false } }).features).toEqual({ promotions: false });
     expect(parseConfigPatch({ features: { promotions: true } }).features).toEqual({ promotions: true });
@@ -821,6 +826,16 @@ describe("a config.json saved with a byte order mark", () => {
   // Windows PowerShell's Set-Content -Encoding UTF8 and Notepad's "UTF-8 with
   // BOM" put U+FEFF before the first brace, which JSON.parse refuses.
   const bom = "\uFEFF";
+
+  it("persists partial agent guard changes without losing the other limits", () => {
+    const path = join(DATA_DIR, "config.json");
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(path, JSON.stringify({ agentGuards: { toolFailSteerLimit: 4 } }));
+    try {
+      saveConfig(parseConfigPatch({ agentGuards: { acpReAnchorTurns: 23 } }));
+      expect(loadConfig().agentGuards).toEqual({ toolFailSteerLimit: 4, acpReAnchorTurns: 23 });
+    } finally { rmSync(path, { force: true }); }
+  });
 
   it("persists and clears the global helper as a complete selection", () => {
     const path = join(DATA_DIR, "config.json");

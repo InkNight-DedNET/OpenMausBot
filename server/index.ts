@@ -126,6 +126,7 @@ import { createMemoryUpkeep, dreamConversations, upkeepEnabled } from "./memory-
 import { createCacheKeepWarm, keepWarmBusy, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
 import { createSkillReview, REVIEW_SOURCE, turnToolSteps } from "./skill-review.ts"; import { reviewSignal } from "./review-signals.ts"; import { createRoutineReviewGate, reviewApplyLevel } from "./routine-review-gate.ts";
 import { createSideJobs, helperSelection } from "./side-jobs.ts";
+import { guardEnvOverride } from "./agent-guards.ts";
 import type { CaptureTurn, RoomLine } from "./memory-capture.ts";
 import { createAboutMe } from "./about-me.ts"; import { createPersonPreference } from "./host/person-preference.ts";
 import { botMemoryUpdate, ownersOwnAsk } from "./memory-forget.ts";
@@ -11506,6 +11507,15 @@ function configStatus() {
   const eventLogRetentionDays = threadEventLogRetentionDays(cfg);
   return {
     helper: { ...cfg.helper, envOverride: process.env.OMB_HELPER_INSTANCE !== undefined },
+    agentGuards: {
+      ...cfg.agentGuards,
+      envOverrides: {
+        toolFailSteerLimit: guardEnvOverride(process.env.OMB_TOOL_FAIL_STREAK_LIMIT),
+        toolFailStopLimit: guardEnvOverride(process.env.OMB_TOOL_FAIL_STOP_LIMIT),
+        maxToolsPerTurn: guardEnvOverride(process.env.OMB_MAX_TOOLS_PER_TURN),
+        acpReAnchorTurns: guardEnvOverride(process.env.OMB_ACP_RE_ANCHOR_TURNS),
+      },
+    },
     cloudStarter: cloudPlanTier.starter(), waitingForRoom: engineMemory.waiting(), planTurns: starterCaps.status(), awakeLimit: starterAwake.limit(), pausedBots: starterAwake.paused(), pausedByPerson: botHolds.state(), heldBots: botHolds.heldBots(), ...(routines?.schedulerState().unreadable ? { routinesUnreadable: true } : {}), xai: keyStatus(cfg.xai?.key),
     mistral: keyStatus(cfg.mistral?.key), minimax: keyStatus(cfg.minimax?.key),
     cerebras: keyStatus(cfg.cerebras?.key),

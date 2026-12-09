@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ensureDirs, NATIVE_DIR } from "../../config.ts";
+import { DATA_DIR, ensureDirs, NATIVE_DIR, saveConfig } from "../../config.ts";
 import { BUILT_IN_DATA_SYSTEM_PROMPT } from "../../data/instructions.ts";
 import type { ProviderInstance } from "../../contracts.ts";
 import { TurnNotStartedError } from "../../contracts.ts";
@@ -431,6 +431,19 @@ describe("ACP turns (fake CLI)", () => {
     expect(recorder.events.some((event) => event.type === "runtime.error" && event.message.includes("read failed 6"))).toBe(count === 6);
   });
 
+  it("uses newly saved guard limits on the next turn of an existing driver", async () => {
+    const path = join(DATA_DIR, "config.json");
+    try {
+      await create(AcmeDriver, "failure-three");
+      const first = await instance.adapter.sendTurn({ threadId: "guard-acp-first", text: "go" });
+      await recorder.until((event) => event.type === "turn.completed" && event.turnId === first.turnId);
+      saveConfig({ agentGuards: { toolFailStopLimit: 1 } });
+      const second = await instance.adapter.sendTurn({ threadId: "guard-acp-second", text: "go" });
+      await recorder.until((event) => event.type === "turn.completed" && event.turnId === second.turnId);
+      expect(recorder.events).toContainEqual(expect.objectContaining({ turnId: second.turnId, type: "runtime.error", message: expect.stringContaining("read failed 1") }));
+    } finally { try { unlinkSync(path); } catch {} }
+  });
+
   it("completes a finished tool call once, though a later terminal update names it again", async () => {
     await create(AcmeDriver, "finished-tools");
     const { turnId } = await instance.adapter.sendTurn({ threadId: "t-finished-twice", text: "go" });
@@ -594,6 +607,25 @@ describe("ACP turns (fake CLI)", () => {
     expect(messages[0]).toBe(full + "\n\nturn 0");
     for (let i = 1; i <= 16; i++) expect(messages[i]).toBe("turn " + i);
     expect(messages[17]).toBe(full + "\n\nturn 17");
+  });
+
+  it("uses a saved re-anchor interval on the next turn", async () => {
+    const path = join(DATA_DIR, "config.json");
+    const dump = join(scratch, "acp-guard-anchor.json");
+    process.env.FAKE_ACP_DUMP = dump;
+    process.env.FAKE_ACP_DUMP_PROMPT = "1";
+    try {
+      await create();
+      const send = async (text: string) => {
+        const { turnId } = await instance.adapter.sendTurn({ threadId: "t-anchor-config", text, system: "rules", systemStable: "rules", systemVolatile: "" });
+        await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+        return (JSON.parse(readFileSync(dump + ".prompt.json", "utf8")) as Array<{ text: string }>)[0]?.text;
+      };
+      expect(await send("one")).toContain("rules");
+      expect(await send("two")).toBe("two");
+      saveConfig({ agentGuards: { acpReAnchorTurns: 1 } });
+      expect(await send("three")).toContain("rules");
+    } finally { try { unlinkSync(path); } catch {} }
   });
 
   // usage() sets the context sizes the fake reports next turn; send() returns the prompt the agent received.

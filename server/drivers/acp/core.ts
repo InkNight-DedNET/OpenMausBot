@@ -12,7 +12,8 @@ import { answerClientFileRequest } from "./client-file-request.ts"; import { loa
 import { createHash } from "node:crypto";
 import { ToolLoopBreaker, type ToolLoopAction } from "../tool-loop-breaker.ts";
 
-import { PROVIDER_CREDENTIAL_ENV, stripControlPlaneEnv, stripCredentialEnv, WORKSPACE_CREDENTIAL_ENV } from "../../config.ts";
+import { loadConfig, PROVIDER_CREDENTIAL_ENV, stripControlPlaneEnv, stripCredentialEnv, WORKSPACE_CREDENTIAL_ENV } from "../../config.ts";
+import { guardLimit } from "../../agent-guards.ts";
 import { openStartupModelCatalog, startupRefreshNow } from "../../startup-model-catalog.ts";
 import { acpModelCatalog } from "./model-catalog.ts";
 import { acpDiscoveryProblem } from "./custom-model-catalog.ts";
@@ -289,10 +290,8 @@ const SHARED_SESSIONS_MAX = 6, SHARED_SESSIONS_LIFETIME = 12;
 /** Closing a session for these leaves its process fit for other threads' sessions; any other reason retires it. */
 const HEALTHY_CLOSE = new Set(["idle", "reset", "contract", "stop", "stopAll", "dispose", "approval-unconfirmed"]);
 /** ACP agents may compact their history silently; re-send the full prompt after this many bare turns. */
-export function acpPromptReAnchorTurns(value = process.env.OMB_ACP_RE_ANCHOR_TURNS): number {
-  if (value === undefined || !/^\d+$/.test(value)) return 16;
-  const turns = Number(value);
-  return Number.isSafeInteger(turns) ? turns : 16;
+export function acpPromptReAnchorTurns(value = process.env.OMB_ACP_RE_ANCHOR_TURNS, saved?: number): number {
+  return guardLimit(value, saved, 16);
 }
 
 export function acpSessionReplacementReason(closing: boolean, contractChanged: boolean, stderrFailed: boolean): string {
@@ -1063,7 +1062,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
             extension: (method, text) => request(method, { sessionId: session.sessionId, prompt: [{ type: "text", text }] }, STEER_REQUEST_TIMEOUT_MS),
           }),
         };
-        toolBreakers.set(current, new ToolLoopBreaker());
+        toolBreakers.set(current, new ToolLoopBreaker(process.env, loadConfig().agentGuards));
 
         const interrupt = () => {
           state.stopped = true;
@@ -1301,7 +1300,7 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
               throw error;
             }
             emitSessionStarted();
-            const { input: promptInput, note: contextNote, split } = turnPrompt(DRIVER_KIND, { threadId, sessionId }, turn, promptTurn, heldSystem(), acpPromptReAnchorTurns());
+            const { input: promptInput, note: contextNote, split } = turnPrompt(DRIVER_KIND, { threadId, sessionId }, turn, promptTurn, heldSystem(), acpPromptReAnchorTurns(undefined, loadConfig().agentGuards?.acpReAnchorTurns));
             if (split) { state.usagePeak = split.previous?.peakUsed ?? split.previous?.lastUsed ?? null; pendingSplitReceipt = split; }
             const text = support.buildPromptText
               ? support.buildPromptText(promptInput)

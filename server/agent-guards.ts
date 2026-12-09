@@ -1,0 +1,19 @@
+import { z } from "zod";
+
+const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+export const agentGuardsSchema = z.object({
+  toolFailSteerLimit: count.optional(),
+  toolFailStopLimit: count.optional(),
+  maxToolsPerTurn: count.optional(),
+  acpReAnchorTurns: count.optional(),
+}).strict();
+export type AgentGuards = z.infer<typeof agentGuardsSchema>;
+
+export function guardEnvOverride(value: string | undefined): boolean {
+  return value !== undefined && /^\d+$/.test(value) && Number.isSafeInteger(Number(value));
+}
+
+export function guardLimit(value: string | undefined, saved: number | undefined, fallback: number): number {
+  if (guardEnvOverride(value)) return Number(value);
+  return saved ?? fallback;
+}

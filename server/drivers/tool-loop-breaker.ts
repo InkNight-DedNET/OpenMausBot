@@ -1,8 +1,4 @@
-function limit(value: string | undefined, fallback: number): number {
-  if (value === undefined || !/^\d+$/.test(value)) return fallback;
-  const parsed = Number(value);
-  return Number.isSafeInteger(parsed) ? parsed : fallback;
-}
+import { guardLimit, type AgentGuards } from "../agent-guards.ts";
 
 export type ToolLoopAction = { action: "steer" | "stop"; reason: string };
 
@@ -18,10 +14,10 @@ export class ToolLoopBreaker {
   private stopped = false;
   private reminded = false;
 
-  constructor(env: Record<string, string | undefined> = process.env) {
-    this.failureLimit = limit(env.OMB_TOOL_FAIL_STREAK_LIMIT, 3);
-    this.stopLimit = limit(env.OMB_TOOL_FAIL_STOP_LIMIT, 6);
-    this.maxTools = limit(env.OMB_MAX_TOOLS_PER_TURN, 0);
+  constructor(env: Record<string, string | undefined> = process.env, saved: AgentGuards = {}) {
+    this.failureLimit = guardLimit(env.OMB_TOOL_FAIL_STREAK_LIMIT, saved.toolFailSteerLimit, 3);
+    this.stopLimit = guardLimit(env.OMB_TOOL_FAIL_STOP_LIMIT, saved.toolFailStopLimit, 6);
+    this.maxTools = guardLimit(env.OMB_MAX_TOOLS_PER_TURN, saved.maxToolsPerTurn, 0);
   }
 
   start(id: string, name: string): ToolLoopAction | undefined {

@@ -1,0 +1,28 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
+
+const fixture = vi.hoisted(() => ({ api: vi.fn(), dispatch: vi.fn() }));
+vi.mock("@/state/store", () => ({ api: fixture.api }));
+vi.mock("@/state/store-select", () => ({
+  useStoreDispatch: () => fixture.dispatch,
+  useStoreSelector: (select: (state: unknown) => unknown) => select({ config: { agentGuards: { toolFailSteerLimit: 3, envOverrides: { toolFailSteerLimit: true } } } }),
+}));
+const { AgentGuardSettings } = await import("./AgentGuardSettings");
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+it("shows the override and saves a changed limit", async () => {
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host);
+  fixture.api.mockResolvedValue({ agentGuards: { toolFailSteerLimit: 4 } });
+  try {
+    await act(async () => root.render(createElement(AgentGuardSettings)));
+    expect(host.querySelectorAll('input[type="number"]')).toHaveLength(4);
+    expect(host.textContent).toContain("当前由环境变量覆盖");
+    const input = host.querySelector<HTMLInputElement>('[aria-label="连续失败提醒"]')!;
+    await act(async () => { const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!; setter.call(input, "4"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => { input.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+    expect(fixture.api).toHaveBeenCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ agentGuards: { toolFailSteerLimit: 4 } }) });
+  } finally { act(() => root.unmount()); host.remove(); }
+});

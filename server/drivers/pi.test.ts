@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DATA_DIR, ensureDirs, NATIVE_DIR } from "../config.ts";
+import { DATA_DIR, ensureDirs, NATIVE_DIR, saveConfig } from "../config.ts";
 import type { ProviderInstance, RuntimeEvent } from "../contracts.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { publishedMessages, replyProblems } from "../harness/text-items.testkit.ts";
@@ -1048,6 +1048,22 @@ describe("PiDriver turns (fake CLI)", () => {
     expect(done).toMatchObject(count === 3 ? { ok: true } : { ok: false, stopReason: "failed" });
     expect(recorder.events.some((event) => event.type === "runtime.error" && event.message.includes("failed 6 consecutive"))).toBe(count === 6);
     if (count === 3) expect(readFileSync(dump, "utf8")).toContain("Stop retrying blindly");
+  });
+
+  it("uses newly saved limits on the next turn of an existing driver", async () => {
+    const path = join(DATA_DIR, "config.json");
+    const dir = mkdtempSync(join(tmpdir(), "omb-pi-guards-"));
+    const dump = join(dir, "rpc.jsonl");
+    try {
+      await create("tooluse", { FAKE_PI_TOOLS: JSON.stringify([{ name: "bash", isError: true }]), FAKE_PI_DUMP: dump, FAKE_PI_TOOL_END_DELAY: "150" });
+      await instance.adapter.sendTurn({ threadId: "guard-before", text: "go" });
+      await recorder.until((event) => event.type === "turn.completed");
+      expect(readFileSync(dump, "utf8")).not.toContain("Stop retrying blindly");
+      saveConfig({ agentGuards: { toolFailSteerLimit: 1 } });
+      const { turnId } = await instance.adapter.sendTurn({ threadId: "guard-after", text: "go" });
+      await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      expect(readFileSync(dump, "utf8")).toContain("Stop retrying blindly");
+    } finally { rmSync(path, { force: true }); removeTempDir(dir); }
   });
 
   it("emits each assistant text block before the tool that follows it", async () => {

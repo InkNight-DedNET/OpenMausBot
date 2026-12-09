@@ -8,6 +8,8 @@ describe("ACP re-anchor interval", () => {
     }
     expect(acpPromptReAnchorTurns("0")).toBe(0);
     expect(acpPromptReAnchorTurns("5")).toBe(5);
+    expect(acpPromptReAnchorTurns("bad", 27)).toBe(27);
+    expect(acpPromptReAnchorTurns("0", 27)).toBe(0);
   });
 
   it("uses the environment when no argument is supplied", () => {
