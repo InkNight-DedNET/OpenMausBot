@@ -149,6 +149,10 @@ export function splitSessionPrompt(
   return { text: fullSystem ? fullSystem + "\n\n" + text : text, receipt: turn.receipt };
 }
 
+/** splitSessionPrompt for an agent that holds the stable half as its session's system prompt: what the turn carries is
+ * the volatile half's note alone, the whole volatile half wherever splitSessionPrompt would send the full prompt.
+ * `roster`: the team roster, kept out of the session's system prompt and sent as a note when it changes or with a full
+ * prompt. */
 export function splitSessionNote(
   stable: string,
   volatile: string,
